@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.vercel/
+# working files and the data pack (synthetic, but not ours to redistribute)
+work/
+petitions/
+*.zip
+.DS_Store
+.vercel

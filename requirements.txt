@@ -1,0 +1,4 @@
+# Runtime (what the deployed service needs). Pure Python, no native ML libraries.
+fastapi==0.165.0
+python-multipart==0.0.34
+pypdf==7.2.0

@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CCMS · Petition triage (prototype)</title>
+<meta name="description" content="Upload a High Court petition PDF to see whether the State must answer it, and which department.">
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#5b6470; --line:#e3e6ea;
+    --state:#0b5f6e; --state-bg:#e3f2f4; --central:#8a4b00; --central-bg:#fdf0dd;
+    --private:#4a4f57; --private-bg:#eceef1; --warn:#9a3412; --warn-bg:#fff1e6; --ok:#166534; --ok-bg:#e8f6ec;
+    --accent:#0b5f6e; --radius:10px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;color:var(--ink);background:var(--bg)}
+  header{background:#0d2b36;color:#fff;padding:18px 24px}
+  header h1{margin:0;font-size:19px;font-weight:650;letter-spacing:.2px}
+  header p{margin:4px 0 0;color:#b9cdd3;font-size:13.5px}
+  .tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;background:#f59e0b;color:#1b1f24;border-radius:4px;padding:1px 6px;margin-left:8px;vertical-align:2px}
+  main{max-width:1180px;margin:0 auto;padding:20px 20px 40px;display:grid;grid-template-columns:minmax(300px,400px) 1fr;gap:20px}
+  @media (max-width:900px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  h2{font-size:14px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:650}
+  #drop{border:2px dashed #9fb3ba;border-radius:var(--radius);padding:26px 14px;text-align:center;cursor:pointer;background:#fbfcfd;transition:.15s}
+  #drop.over{background:var(--state-bg);border-color:var(--state)}
+  #drop strong{display:block;font-size:16px;margin-bottom:4px}
+  #drop span{color:var(--muted);font-size:13px}
+  #file{display:none}
+  .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .toolbar{margin:12px 0 8px;justify-content:space-between}
+  button,.btn{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;border-radius:7px;padding:5px 10px;cursor:pointer;color:var(--ink)}
+  button:hover{border-color:#9fb3ba}
+  label.chk{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center;cursor:pointer}
+  ul#queue{list-style:none;margin:0;padding:0;max-height:62vh;overflow:auto}
+  #queue li{border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:7px;cursor:pointer;background:#fff}
+  #queue li:hover{border-color:#9fb3ba}
+  #queue li.sel{outline:2px solid var(--accent);border-color:transparent}
+  #queue .fn{font-weight:600;font-size:13.5px;word-break:break-all}
+  #queue .sub{font-size:12.5px;color:var(--muted)}
+  .pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:650}
+  .p-State{background:var(--state-bg);color:var(--state)} .p-Central{background:var(--central-bg);color:var(--central)} .p-Private{background:var(--private-bg);color:var(--private)}
+  .p-review{background:var(--warn-bg);color:var(--warn)} .p-ok{background:var(--ok-bg);color:var(--ok)} .p-err{background:#fde8e8;color:#991b1b}
+  .empty{color:var(--muted);font-size:14px;padding:30px 10px;text-align:center}
+  .verdict{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start}
+  .verdict .party{font-size:13px;color:var(--muted)}
+  .verdict .big{font-size:24px;font-weight:700;line-height:1.25;margin:2px 0 4px}
+  .verdict .dept{font-size:17px;font-weight:600}
+  .meter{width:160px}
+  .meter .lbl{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+  .meter .bar{height:8px;background:#edf0f2;border-radius:6px;overflow:hidden;margin-top:3px}
+  .meter .fill{height:100%;background:var(--accent)}
+  .banner{border-radius:8px;padding:10px 12px;margin:14px 0 4px;font-size:14px}
+  .banner.review{background:var(--warn-bg);color:var(--warn);border:1px solid #fed7aa}
+  .banner.ok{background:var(--ok-bg);color:var(--ok);border:1px solid #bbf7d0}
+  .banner ul{margin:6px 0 0 18px;padding:0}
+  section{margin-top:18px}
+  section h3{font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:0 0 8px}
+  blockquote{margin:0 0 8px;padding:8px 12px;border-left:3px solid var(--accent);background:#f7fafb;border-radius:0 6px 6px 0;font-size:14px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12px;color:var(--muted);font-weight:650}
+  tr.decisive td{background:#f0f8f9}
+  .muted{color:var(--muted)} .small{font-size:12.5px}
+  code,pre{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  pre{background:#0f1720;color:#e6edf3;padding:12px;border-radius:8px;overflow:auto;margin:0}
+  details summary{cursor:pointer;color:var(--muted);font-size:13px}
+  .chips span{display:inline-block;background:#eef2f4;border-radius:5px;padding:1px 7px;margin:0 5px 5px 0;font-size:12.5px}
+  footer{max-width:1180px;margin:0 auto;padding:0 20px 30px;color:var(--muted);font-size:13px}
+  footer .card{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media (max-width:900px){footer .card{grid-template-columns:1fr}}
+  .spin{display:inline-block;width:12px;height:12px;border:2px solid #cbd5db;border-top-color:var(--accent);border-radius:50%;animation:s 0.8s linear infinite;vertical-align:-1px}
+  @keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>CCMS · Petition triage <span class="tag">Prototype</span></h1>
+  <p>Upload a petition as filed in the High Court. The tool reads the cause title and the prayer, and tells you whether the State must answer it, and which department files the counter affidavit.</p>
+</header>
+
+<main>
+  <div>
+    <div class="card">
+      <h2>Petitions</h2>
+      <div id="drop" tabindex="0" role="button" aria-label="Choose PDF files">
+        <strong>Drop PDFs here or click to choose</strong>
+        <span>One or many · PDF only · up to 4 MB each</span>
+      </div>
+      <input id="file" type="file" accept="application/pdf,.pdf" multiple>
+      <div class="row toolbar">
+        <label class="chk"><input type="checkbox" id="onlyReview"> Only show “needs review”</label>
+        <span class="row"><button id="csv" disabled>Export CSV</button><button id="clear" disabled>Clear</button></span>
+      </div>
+      <div id="counts" class="small muted"></div>
+      <ul id="queue"></ul>
+    </div>
+  </div>
+
+  <div class="card" id="detail">
+    <div class="empty">Choose a petition to see the answer and the text it is based on.</div>
+  </div>
+</main>
+
+<footer>
+  <div class="card">
+    <div>
+      <h2>Where your documents go</h2>
+      The PDF is sent only to this service. It is read in memory, classified, and discarded. Nothing is stored and no
+      outside AI service is called: the model (open-source scikit-learn, exported to plain Python) runs inside this server.
+      This is a prototype on synthetic data. A person must still confirm every case marked “needs review”.
+    </div>
+    <div>
+      <h2>API</h2>
+      <pre>curl -F "file=@petition.pdf" \
+  <span id="origin"></span>/api/classify</pre>
+      <div class="small" style="margin-top:6px">Returns <code>party</code>, <code>department</code>, <code>confidence</code>, <code>needs_review</code>, <code>evidence</code>, <code>reason</code>. Add <code>?detail=true</code> for the full explanation.</div>
+    </div>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const items = [];           // {id, name, status:'busy'|'done'|'error', res, err}
+  let selected = null, nextId = 1;
+  $("#origin").textContent = location.origin;
+
+  const drop = $("#drop"), input = $("#file");
+  drop.onclick = () => input.click();
+  drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } };
+  ["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+  input.onchange = () => { addFiles(input.files); input.value = ""; };
+  $("#onlyReview").onchange = renderQueue;
+  $("#clear").onclick = () => { items.length = 0; selected = null; renderQueue(); renderDetail(); };
+  $("#csv").onclick = exportCsv;
+
+  function addFiles(list) {
+    const files = [...list];
+    files.forEach(f => {
+      const it = { id: nextId++, name: f.name, status: "busy" };
+      items.unshift(it);
+      if (selected === null) selected = it.id;
+      run(it, f);
+    });
+    if (files.length) selected = items[0].id;
+    renderQueue(); renderDetail();
+  }
+
+  async function run(it, f) {
+    try {
+      if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") throw new Error("not a PDF file");
+      const fd = new FormData(); fd.append("file", f);
+      const r = await fetch("/api/classify?detail=true", { method: "POST", body: fd });
+      const j = await r.json().catch(() => ({ error: "unexpected response (" + r.status + ")" }));
+      if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+      it.res = j; it.status = "done";
+    } catch (e) { it.status = "error"; it.err = e.message; }
+    renderQueue(); if (selected === it.id) renderDetail();
+  }
+
+  function renderQueue() {
+    const only = $("#onlyReview").checked;
+    const done = items.filter(i => i.status === "done");
+    const rev = done.filter(i => i.res.needs_review).length;
+    $("#counts").textContent = items.length ? `${items.length} file(s) · ${done.length - rev} clear · ${rev} need review` +
+      (items.some(i => i.status === "busy") ? " · reading…" : "") : "";
+    $("#csv").disabled = !done.length; $("#clear").disabled = !items.length;
+    $("#queue").innerHTML = items.filter(i => !only || (i.status === "done" && i.res.needs_review) || i.status === "error").map(i => {
+      let sub;
+      if (i.status === "busy") sub = `<span class="spin"></span> reading…`;
+      else if (i.status === "error") sub = `<span class="pill p-err">error</span> ${esc(i.err)}`;
+      else sub = `<span class="pill p-${i.res.party}">${i.res.party}</span> ${esc(i.res.department || "")}
+        <span class="pill ${i.res.needs_review ? "p-review" : "p-ok"}">${i.res.needs_review ? "needs review" : Math.round(i.res.confidence * 100) + "%"}</span>`;
+      return `<li data-id="${i.id}" class="${i.id === selected ? "sel" : ""}"><div class="fn">${esc(i.name)}</div><div class="sub">${sub}</div></li>`;
+    }).join("");
+    document.querySelectorAll("#queue li").forEach(li => li.onclick = () => { selected = +li.dataset.id; renderQueue(); renderDetail(); });
+  }
+
+  function renderDetail() {
+    const it = items.find(i => i.id === selected);
+    const el = $("#detail");
+    if (!it) { el.innerHTML = `<div class="empty">Choose a petition to see the answer and the text it is based on.</div>`; return; }
+    if (it.status === "busy") { el.innerHTML = `<div class="empty"><span class="spin"></span> Reading ${esc(it.name)}…</div>`; return; }
+    if (it.status === "error") { el.innerHTML = `<h2>${esc(it.name)}</h2><div class="banner review">Could not read this file: ${esc(it.err)}</div>`; return; }
+    const r = it.res, pct = Math.round(r.confidence * 100);
+    const who = r.party === "State" ? "The State must answer" : r.party === "Central" ? "Central Government matter" : "Private party matter";
+    const sub = r.party === "State" ? `Department to file the counter affidavit` : (r.party === "Central" ? "Not for a State department. Forward to the Union Government's counsel" : "No State department needs to answer");
+    const reasons = (r.review_reasons || []);
+    const banner = r.needs_review
+      ? `<div class="banner review"><strong>Needs review.</strong> A person should confirm this before it is routed.${reasons.length ? "<ul>" + reasons.map(x => `<li>${esc(x)}</li>`).join("") + "</ul>" : ""}</div>`
+      : `<div class="banner ok"><strong>Clear.</strong> The respondents and the relief point the same way.</div>`;
+    const ev = (r.evidence || "").split(" | ").map(x => `<blockquote>${esc(x)}</blockquote>`).join("");
+    const resp = (r.respondents || []).map(x => `<tr class="${x.decisive ? "decisive" : ""}"><td>R${x.n}</td><td>${esc(x.text)}${x.decisive ? ' <span class="pill p-ok">decides department</span>' : ""}</td>
+      <td><span class="pill p-${x.sector === "Unknown" ? "review" : x.sector}">${esc(x.sector)}</span></td><td class="small">${esc(x.department && !x.department.startsWith("AMBIG") ? x.department : x.department ? "old name, split" : "")}</td></tr>`).join("");
+    const alts = (r.model_top || []).map(a => `<span>${esc(a.label)} · ${Math.round(a.p * 100)}%</span>`).join("");
+    const terms = (r.model_terms || []).map(t => `<span>${esc(t)}</span>`).join("");
+    const api = { party: r.party, department: r.department, confidence: r.confidence, needs_review: r.needs_review, evidence: r.evidence, reason: r.reason };
+    el.innerHTML = `
+      <div class="verdict">
+        <div>
+          <div class="party">${esc(it.name)}${r.case_type ? " · " + esc(r.case_type) : ""}${r.court ? " · " + esc(r.court) : ""}</div>
+          <div class="big"><span class="pill p-${r.party}" style="font-size:14px;vertical-align:4px">${r.party}</span> ${esc(who)}</div>
+          <div class="muted small">${esc(sub)}</div>
+          ${r.department ? `<div class="dept">${esc(r.department)}</div>` : ""}
+        </div>
+        <div class="meter" title="How sure the tool is"><div class="lbl"><span>Confidence</span><strong>${pct}%</strong></div><div class="bar"><div class="fill" style="width:${pct}%;background:${r.needs_review ? "#c2410c" : "var(--accent)"}"></div></div></div>
+      </div>
+      ${banner}
+      <section><h3>Why</h3><div>${esc(r.reason)}</div></section>
+      <section><h3>Text it relied on</h3>${ev}</section>
+      <section><h3>Respondents as read from the cause title</h3>
+        <table><thead><tr><th>#</th><th>Respondent</th><th>Type</th><th>Department hint</th></tr></thead><tbody>${resp || `<tr><td colspan="4" class="muted">None found</td></tr>`}</tbody></table></section>
+      <section><h3>Subject-matter model</h3>
+        <div class="small muted">Top guesses from the relief and affidavit text:</div><div class="chips">${alts}</div>
+        ${terms ? `<div class="small muted">Words that pointed to this answer:</div><div class="chips">${terms}</div>` : ""}</section>
+      <section><details><summary>API response (JSON)</summary><pre>${esc(JSON.stringify(api, null, 2))}</pre></details></section>`;
+  }
+
+  function exportCsv() {
+    const rows = [["file","party","department","confidence","needs_review","reason","evidence"]];
+    items.filter(i => i.status === "done").forEach(i => rows.push([i.name, i.res.party, i.res.department || "", i.res.confidence, i.res.needs_review, i.res.reason, i.res.evidence]));
+    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = "ccms-triage.csv"; a.click(); URL.revokeObjectURL(a.href);
+  }
+})();
+</script>
+</body>
+</html>

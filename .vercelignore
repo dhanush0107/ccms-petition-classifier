@@ -1,0 +1,9 @@
+.venv
+work
+data
+docs
+tests
+training
+**/__pycache__
+*.pyc
+.pytest_cache
